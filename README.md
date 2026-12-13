@@ -1,6 +1,6 @@
 # Personal care – daily routine, grooming and check-ups
 
-A small phone-first web app for Derek. Plain HTML/CSS/JS, no build step.
+A small phone-first web app. Plain HTML/CSS/JS, no build step.
 Same setup as the Chores and Car apps: **Supabase** (same project, same email sign-in) + **GitHub Pages** (free).
 
 Live: <https://eipselligkered-hash.github.io/personal-care/> · Repo: <https://github.com/eipselligkered-hash/personal-care>
