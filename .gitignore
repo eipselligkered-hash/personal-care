@@ -1,0 +1,7 @@
+.env
+*.local.json
+node_modules/
+.secrets/
+.local/
+*backup*.json
+screenshots/
