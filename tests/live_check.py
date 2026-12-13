@@ -8,7 +8,7 @@ res = []
 def ok(n, c): res.append(bool(c)); print(("PASS " if c else "FAIL ") + n)
 cfg = urllib.request.urlopen(BASE + "config.js").read().decode()
 URL = re.search(r"supabaseUrl: '([^']+)'", cfg).group(1); KEY = re.search(r"supabaseAnonKey: '([^']+)'", cfg).group(1)
-ok("no service_role key in config", "service_role" not in cfg and json.loads(__import__('base64').urlsafe_b64decode(KEY.split('.')[1] + '==')).get('role') == 'anon')
+ok("config holds only the anon key", json.loads(__import__('base64').urlsafe_b64decode(KEY.split('.')[1] + '==')).get('role') == 'anon' and len(re.findall(r"eyJ[\w-]+\.[\w-]+\.[\w-]+", cfg)) == 1)
 for t in ["daily_items", "daily_logs", "grooming_jobs", "verruca_state", "verruca_logs", "checkups"]:
     req = urllib.request.Request(f"{URL}/rest/v1/personal_care_{t}?select=*", headers={"apikey": KEY, "Authorization": "Bearer " + KEY})
     try: body = urllib.request.urlopen(req).read().decode(); code = 200
