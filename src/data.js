@@ -1,7 +1,7 @@
 // Data layer: MockBackend (localStorage, this device only) and SupabaseBackend (vendored supabase-js, email code / link, RLS).
 // Both expose: init(), user, signIn(email), verifyCode(email, code), signOut(), load(today) -> { [table]: rows },
 //              insert(table, row), update(table, id, patch), remove(table, id), seed(table, rows), setLog(itemId, date, on), onChange(cb)
-import { SEED } from './seed.js?v=1';
+import { SEED } from './seed.js?v=3';
 export const T = {
   items: 'personal_care_daily_items', logs: 'personal_care_daily_logs', jobs: 'personal_care_grooming_jobs',
   vstate: 'personal_care_verruca_state', vlogs: 'personal_care_verruca_logs', checks: 'personal_care_checkups',
@@ -48,6 +48,11 @@ export class MockBackend {
     this.save();
   }
   async seed(t, rows) { for (const r of rows) if (!this.db[t].some((x) => x.id === r.id)) this.db[t].push({ created_at: now(), updated_at: now(), ...structuredClone(r) }); this.save(); }
+  async loadDailyHistory() { return structuredClone(this.db[T.logs]); }
+  async loadWalks(day = null) {
+    const rows = JSON.parse(localStorage.getItem('pc.mock.art.v1') || '[]');
+    return day ? rows.filter((w) => w.done_on === day) : rows;
+  }
   async setLog(itemId, date, on) {
     const L = this.db[T.logs], i = L.findIndex((l) => l.item_id === itemId && l.log_date === date);
     if (on && i < 0) L.push({ item_id: itemId, log_date: date, created_at: now(), updated_at: now() });
@@ -95,6 +100,26 @@ export class SupabaseBackend {
   async update(t, id, patch) { return this.q(this.sb.from(t).update(patch).eq('id', id).select().single()); }
   async remove(t, id) { await this.q(this.sb.from(t).delete().eq('id', id)); }
   async seed(t, rows) { await this.q(this.sb.from(t).upsert(rows.map((r) => ({ ...r, owner_id: this.user?.id })), { onConflict: 'id', ignoreDuplicates: true })); }
+  async pages(make) {
+    const all = [], size = 1000;
+    for (let from = 0; ; from += size) {
+      const data = await this.q(make().range(from, from + size - 1));
+      all.push(...data);
+      if (data.length < size) return all;
+    }
+  }
+  async loadDailyHistory() {
+    return this.pages(() => this.sb.from(T.logs).select('item_id,log_date').order('log_date', { ascending: false }).order('item_id'));
+  }
+  // Read Art's walks directly; never copied into Personal Care.
+  async loadWalks(day = null) {
+    return this.pages(() => {
+      let q = this.sb.from('art_ticks').select('id,item_id,done_on,who,longer_walk,art_items!inner(name)')
+        .eq('longer_walk', true).or('who.is.null,who.eq.Derek').order('done_on', { ascending: false }).order('id');
+      if (day) q = q.eq('done_on', day);
+      return q;
+    });
+  }
   // one row per (owner, item, day): ticking twice (two phones) can't double up
   async setLog(itemId, date, on) {
     if (on) await this.q(this.sb.from(T.logs).upsert({ owner_id: this.user?.id, item_id: itemId, log_date: date }, { onConflict: 'owner_id,item_id,log_date', ignoreDuplicates: true }));
@@ -103,6 +128,7 @@ export class SupabaseBackend {
   onChange(cb) {
     const ch = this.sb.channel('personal-care');
     TABLES.forEach((table) => ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb()));
+    ['art_items', 'art_ticks'].forEach((table) => ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => cb()));
     ch.subscribe();
   }
 }
@@ -110,7 +136,7 @@ export class SupabaseBackend {
 function loadSupabase() {
   if (window.supabase?.createClient) return Promise.resolve(window.supabase);
   return new Promise((ok, ko) => {
-    const s = document.createElement('script'); s.src = new URL('../vendor/supabase.js?v=1', import.meta.url).href;
+    const s = document.createElement('script'); s.src = new URL('../vendor/supabase.js?v=3', import.meta.url).href;
     s.onload = () => (window.supabase?.createClient ? ok(window.supabase) : ko(new Error('supabase-js did not load')));
     s.onerror = () => ko(new Error('Could not load supabase-js (offline?)'));
     document.head.appendChild(s);

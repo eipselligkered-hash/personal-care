@@ -20,6 +20,9 @@ alter table public.personal_care_daily_items drop constraint if exists personal_
 alter table public.personal_care_daily_items add constraint personal_care_daily_items_period_check
   check (period in ('morning','afternoon','evening'));
 
+-- Retired daily items are hidden from the checklist but kept with their original title and history.
+alter table public.personal_care_daily_items add column if not exists retired_on date;
+
 create index if not exists personal_care_daily_items_owner_idx on public.personal_care_daily_items (owner_id, period, sort_order);
 
 -- One row = "this item was ticked on this day" (Europe/Dublin date). Unticking deletes the row; tomorrow starts fresh.

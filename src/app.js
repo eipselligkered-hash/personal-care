@@ -1,6 +1,6 @@
 import { PERIODS, dublinToday, fmtDate, daysBetween, relDays, agoDays, dailyView, noteSteps, freqLabel, groomNext, groomView, DAYS,
-  checkView, checkNext, intervalLabel, vlogSorted } from './logic.js?v=1';
-import { makeBackend, seedIfEmpty, isMissingTable, T } from './data.js?v=1';
+  checkView, checkNext, intervalLabel, vlogSorted, derivedDaily, countingWalks, SPLIT } from './logic.js?v=3';
+import { makeBackend, seedIfEmpty, isMissingTable, T } from './data.js?v=3';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,7 +31,27 @@ async function refresh() {
   }
   if (n !== loadSeq) return;
   state.db = db; state.conn = ''; saveCache(db); render();
+  refreshWalks(today);   // independent: a failed Art read never blocks Personal Care
 }
+let walkSeq = 0;
+async function readWalks(day) {
+  if (be.kind !== 'mock' && !navigator.onLine) throw new Error('offline');
+  let timer;
+  try {
+    return await Promise.race([be.loadWalks(day), new Promise((_, ko) => { timer = setTimeout(() => ko(new Error('Timed out reading Art walks')), 5000); })]);
+  } finally { clearTimeout(timer); }
+}
+async function refreshWalks(day) {
+  const n = ++walkSeq;
+  let walks = [];
+  try {
+    if (rows(T.items).some((i) => i.id === SPLIT.exercise && !i.retired_on)) walks = await readWalks(day);
+  } catch { /* optional data: keep showing and ticking Personal Care normally */ }
+  if (n !== walkSeq) return;
+  state.walks = { day, walks };
+  render();
+}
+const todaysWalks = (today) => (state.walks?.day === today ? state.walks.walks : []);
 const withTimeout = (p) => Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error('Timed out reaching the database')), 15000))]);
 const isNetErr = (err) => !navigator.onLine || /failed to fetch|networkerror|load failed|network|offline|fetch/i.test(String(err?.message || err));
 const connProblem = (err) => (!navigator.onLine ? 'offline' : /jwt|token|not authenticated|auth session/i.test(String(err?.message || err)) ? 'auth' : 'unreachable');
@@ -104,7 +124,8 @@ const notesHtml = (note) => {
 
 // ---------- Daily tab
 function renderDaily() {
-  const today = localToday(), v = dailyView(rows(T.items), rows(T.logs), today);
+  const today = localToday(), derived = derivedDaily(rows(T.items), rows(T.logs), todaysWalks(today), today);
+  const v = dailyView(rows(T.items), rows(T.logs), today, derived);
   const all = v.n > 0 && v.d === v.n;
   let h = '<div class="card progress ' + (all ? 'all-done' : '') + '"><div><b>' + v.d + '/' + v.n + '</b><span>done today</span></div>' + bar(v.d, v.n) +
     '<p class="muted small">' + (all ? 'All done for today. 🎉' : 'Resets every day (Irish time). Tap an item to tick it.') + '</p></div>';
@@ -114,14 +135,25 @@ function renderDaily() {
       const on = v.done.has(it.id);
       return '<div class="item daily ' + (on ? 'is-on' : '') + '" data-id="' + esc(it.id) + '">' +
         '<button type="button" class="tick ' + (on ? 'done' : '') + '" data-daily-tick aria-pressed="' + on + '" aria-label="' + esc(it.title) + (on ? ' – done' : ' – not done') + '">✓</button>' +
-        '<div class="body" role="button" tabindex="0" data-daily-tick><div class="name">' + esc(it.title) + '</div>' + notesHtml(it.note) + '</div>' +
+        '<div class="body" role="button" tabindex="0" data-daily-tick><div class="name">' + esc(it.title) + '</div>' + notesHtml(it.note) + (derived.has(it.id) ? '<div class="note walk-note">' + esc(derived.get(it.id)) + '</div>' : '') + '</div>' +
         '<button type="button" class="edit-btn" data-edit-daily aria-label="Edit ' + esc(it.title) + '">✎</button></div>';
     }).join('') + '</div>';
   }
   if (!v.n) h += '<p class="calm">No items yet.</p>';
-  return h + '<button type="button" class="ghost wide add" data-add-daily>+ Add item</button>';
+  return h + '<button type="button" class="ghost wide add" data-add-daily>+ Add item</button>' +
+    '<button type="button" class="ghost wide add" data-daily-history>Daily history</button>';
 }
 async function tickDaily(id) {
+  const day = localToday();
+  const derived = derivedDaily(rows(T.items), rows(T.logs), todaysWalks(day), day);
+  if (derived.has(id)) {
+    const manual = rows(T.logs).some((l) => l.item_id === id && l.log_date === day);
+    if (!manual) {
+      const walk = id === SPLIT.exercise && countingWalks(todaysWalks(day)).some((w) => w.done_on === day);
+      toast(walk ? 'Ticked by your longer walk with Art. Change the walk in Art’s app to remove this tick.' : 'You completed the original eating & exercise check today. It’s saved in Daily history.');
+      return;
+    }
+  }
   if (offlineNow()) return fail(new Error('offline'));
   const today = localToday(), logs = rows(T.logs), on = logs.some((l) => l.item_id === id && l.log_date === today);
   if (on) state.db[T.logs] = logs.filter((l) => !(l.item_id === id && l.log_date === today)); else logs.push({ item_id: id, log_date: today });
@@ -304,6 +336,48 @@ function openCheckLog(c) {
   $('#e-date', d).oninput = upd; $('#e-date', d).onchange = upd; upd();
 }
 
+// ---------- daily history, including retired items
+let historySeq = 0;
+async function openDailyHistory() {
+  const d = $('#history-sheet'), n = ++historySeq;
+  d.innerHTML = head('Daily history') + '<div id="history-body"><p class="muted">Loading…</p></div>';
+  d.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => d.close()));
+  if (!d.open) d.showModal();
+  let logs = null, offline = false;
+  if (be.kind === 'mock' || navigator.onLine) {
+    try { logs = await withTimeout(be.loadDailyHistory()); } catch { /* fall back to what's on the phone */ }
+  }
+  if (!logs) { logs = rows(T.logs); offline = true; }
+  let walks = [], walksFailed = false;
+  if (rows(T.items).some((i) => i.id === SPLIT.exercise)) {
+    try { walks = countingWalks(await readWalks(null)); } catch { walksFailed = true; walks = countingWalks(todaysWalks(localToday())); }
+  }
+  if (n !== historySeq || !d.open) return;
+  const items = new Map(rows(T.items).map((i) => [i.id, i]));
+  const days = new Map();
+  const add = (day, text) => { if (!days.has(day)) days.set(day, []); days.get(day).push(text); };
+  for (const l of logs) {
+    const it = items.get(l.item_id);
+    add(l.log_date, (it ? it.title : 'Previous daily item') + (it?.retired_on ? ' (previous check)' : ''));
+  }
+  for (const day of new Set(walks.map((w) => w.done_on))) {
+    const ex = items.get(SPLIT.exercise);
+    if (ex) add(day, ex.title + ' – Longer walk with Art ✓');
+  }
+  const sorted = [...days.keys()].sort().reverse();
+  let shown = 30;
+  const body = $('#history-body', d);
+  const draw = () => {
+    body.innerHTML = (offline ? '<p class="muted small">Couldn’t load all history. Showing only the ticks saved on this phone.</p>' : '') +
+      (walksFailed ? '<p class="muted small">Couldn’t load all walks from Art’s app.</p>' : '') +
+      (sorted.length ? sorted.slice(0, shown).map((day) => '<div class="history-day"><h3>' + esc(fmtDate(day, { long: true })) + '</h3><ul>' +
+        days.get(day).map((t) => '<li>✓ ' + esc(t) + '</li>').join('') + '</ul></div>').join('') : '<p class="muted">No daily ticks yet.</p>') +
+      (sorted.length > shown ? '<button type="button" class="ghost wide" id="history-more">Show earlier days</button>' : '');
+    const more = $('#history-more', d); if (more) more.onclick = () => { shown += 30; draw(); };
+  };
+  draw();
+}
+
 // ---------- main render
 function render() {
   header();
@@ -404,6 +478,7 @@ view.addEventListener('click', async (e) => {
   if (has('data-edit-daily') && id) return openDaily(find(T.items, id));
   if (has('data-daily-tick') && id) return tickDaily(id);
   if (ds.addDaily !== undefined) return openDaily(null);
+  if (ds.dailyHistory !== undefined) return openDailyHistory();
   // weekly
   if (ds.jobDone !== undefined && id) return jobDone(id);
   if (ds.addJob !== undefined) return openJob(null);
@@ -430,6 +505,7 @@ $('#account').onclick = () => openSettings();
     if (cached?.db) { state.db = cached.db; state.conn = 'updating'; render(); }
     let rt; be.onChange(() => { clearTimeout(rt); rt = setTimeout(() => refresh().catch(console.error), 400); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && state.db) refresh().catch(console.error); });
+    window.addEventListener('focus', () => { if (!document.hidden && state.db) refreshWalks(localToday()); });
     window.addEventListener('online', () => { if (state.conn) retry(); });
     window.addEventListener('offline', () => { if (state.db && be.kind !== 'mock') { state.conn = 'offline'; render(); } });
     // a new day starts while the app is open: reload so the daily ticks start fresh

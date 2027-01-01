@@ -41,10 +41,35 @@ export function agoDays(days) {
 }
 
 // ---- daily
+export const SPLIT = {
+  original: '8734186d-6d54-4046-ad53-986e3e66af1d',
+  eating: 'ce6eddbf-da2f-5e5e-8aea-95da283df1c8',
+  exercise: '32bea369-2b41-5537-a271-c5896edf3fab'
+};
+// A longer walk counts when done by Derek (or with nobody recorded) on Morning walk or Evening walk.
+export function countingWalks(walks) {
+  return (walks || []).filter((w) => {
+    const name = String(w.art_items?.name ?? w.item_name ?? '').trim().toLowerCase();
+    const isWalk = ['f35ffd76-0ff1-4a3a-bd8b-11e9a5bdb3f5', '33dd412a-5388-42b3-8f9b-9457aa69eb6b'].includes(w.item_id) || name === 'morning walk' || name === 'evening walk';
+    return isWalk && w.longer_walk === true && w.who !== 'Peter' && (w.who == null || w.who === 'Derek');
+  });
+}
+// Computed only for display: nothing here is written to personal_care_daily_logs.
+export function derivedDaily(items, logs, walks, today) {
+  const walk = countingWalks(walks).some((w) => w.done_on === today);
+  const legacy = items.some((i) => i.id === SPLIT.original && i.retired_on) && logs.some((l) => l.item_id === SPLIT.original && l.log_date === today);
+  const out = new Map();
+  for (const i of items) {
+    if (i.id === SPLIT.exercise && walk) out.set(i.id, 'Longer walk with Art ✓');
+    else if ((i.id === SPLIT.eating || i.id === SPLIT.exercise) && legacy) out.set(i.id, 'Ticked today in the original eating & exercise check ✓');
+  }
+  return out;
+}
+
 const bySort = (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.title).localeCompare(String(b.title));
-export function dailyView(items, logs, today) {
-  const done = new Set(logs.filter((l) => l.log_date === today).map((l) => l.item_id));
-  const groups = PERIODS.map((p) => ({ ...p, items: items.filter((i) => i.period === p.key).sort(bySort) })).filter((g) => g.items.length);
+export function dailyView(items, logs, today, derived = new Map()) {
+  const done = new Set([...logs.filter((l) => l.log_date === today).map((l) => l.item_id), ...derived.keys()]);
+  const groups = PERIODS.map((p) => ({ ...p, items: items.filter((i) => !i.retired_on && i.period === p.key).sort(bySort) })).filter((g) => g.items.length);
   const n = groups.reduce((a, g) => a + g.items.length, 0);
   const d = groups.reduce((a, g) => a + g.items.filter((i) => done.has(i.id)).length, 0);
   return { groups, done, n, d };

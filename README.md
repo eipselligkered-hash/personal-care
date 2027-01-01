@@ -54,3 +54,9 @@ The page only contains the anon key; the service key is never in the app.
 ## Sign-in
 Email code (type the 6-digit code) or the link in the same email. If the link opens another app (Chores) instead, add
 `https://eipselligkered-hash.github.io/personal-care/` to Supabase → Authentication → URL Configuration → Redirect URLs; typing the code always works.
+
+## Eating, exercise and history
+The evening list has separate eating and exercise checks. The original combined check is retired (hidden, not deleted), and its ticks remain unchanged.
+**Daily history** at the bottom of the Daily tab shows all saved daily ticks, including the original check.
+Today's longer walks are read directly from Art's app. A longer Morning walk or Evening walk by Derek (or with no person recorded) shows the exercise check as done,
+without writing a tick to Personal Care. Exercise can still be ticked by hand, for example after the gym.
