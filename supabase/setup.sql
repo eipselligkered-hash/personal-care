@@ -8,13 +8,18 @@ create extension if not exists pgcrypto;
 create table if not exists public.personal_care_daily_items (
   id          uuid primary key default gen_random_uuid(),
   owner_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  period      text not null default 'morning' check (period in ('morning','evening')),
+  period      text not null default 'morning' check (period in ('morning','afternoon','evening')),
   title       text not null check (length(btrim(title)) between 1 and 200),
   note        text check (note is null or length(note) <= 500),
   sort_order  int not null default 0,
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
 );
+-- Upgrade existing databases that only allowed morning and evening.
+alter table public.personal_care_daily_items drop constraint if exists personal_care_daily_items_period_check;
+alter table public.personal_care_daily_items add constraint personal_care_daily_items_period_check
+  check (period in ('morning','afternoon','evening'));
+
 create index if not exists personal_care_daily_items_owner_idx on public.personal_care_daily_items (owner_id, period, sort_order);
 
 -- One row = "this item was ticked on this day" (Europe/Dublin date). Unticking deletes the row; tomorrow starts fresh.

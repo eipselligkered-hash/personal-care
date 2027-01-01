@@ -139,6 +139,7 @@ function openDaily(it) {
     const patch = { title, period: $('#e-period', d).value, note: $('#e-note', d).value.trim() || null };
     state.lastPeriod = patch.period;
     if (isNew) { patch.sort_order = Math.max(0, ...rows(T.items).filter((x) => x.period === patch.period).map((x) => x.sort_order || 0)) + 10; await be.insert(T.items, patch); return 'Added'; }
+    if (patch.period !== it.period) patch.sort_order = Math.max(0, ...rows(T.items).filter((x) => x.period === patch.period).map((x) => x.sort_order || 0)) + 10;
     await be.update(T.items, it.id, patch); return 'Saved';
   });
   wireDelete(d, T.items, it, it.title, 'Today’s tick for this item is deleted too.');

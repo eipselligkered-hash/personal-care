@@ -2,6 +2,7 @@
 export const TZ = 'Europe/Dublin';
 export const PERIODS = [
   { key: 'morning', label: 'Morning', ico: '🌤️' },
+  { key: 'afternoon', label: 'Afternoon', ico: '☀️' },
   { key: 'evening', label: 'Evening', ico: '🌙' },
 ];
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

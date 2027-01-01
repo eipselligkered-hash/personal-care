@@ -86,3 +86,19 @@ test('seed matches the brief', () => {
 test('verruca log newest first', () => {
   assert.deepEqual(vlogSorted([{ log_date: '2026-12-01' }, { log_date: '2026-12-13' }, { log_date: '2026-12-06' }]).map((l) => l.log_date), ['2026-12-13', '2026-12-06', '2026-12-01']);
 });
+
+test('daily: afternoon sits between morning and evening and counts towards progress', async () => {
+  const { PERIODS } = await import('../src/logic.js');
+  assert.deepEqual(PERIODS.map((p) => p.key), ['morning', 'afternoon', 'evening']);
+  const items = [
+    { id: 'e', period: 'evening', title: 'E', sort_order: 10 },
+    { id: 'a2', period: 'afternoon', title: 'A2', sort_order: 20 },
+    { id: 'm', period: 'morning', title: 'M', sort_order: 10 },
+    { id: 'a1', period: 'afternoon', title: 'A1', sort_order: 10 }
+  ];
+  const v = dailyView(items, [{ item_id: 'a1', log_date: '2027-01-01' }, { item_id: 'a2', log_date: '2026-12-31' }], '2027-01-01');
+  assert.deepEqual(v.groups.map((g) => g.key), ['morning', 'afternoon', 'evening']);
+  assert.deepEqual(v.groups[1].items.map((i) => i.id), ['a1', 'a2']);
+  assert.equal(v.n, 4);
+  assert.equal(v.d, 1);
+});

@@ -6,9 +6,9 @@ Same setup as the Chores and Car apps: **Supabase** (same project, same email si
 Live: <https://eipselligkered-hash.github.io/personal-care/> · Repo: <https://github.com/eipselligkered-hash/personal-care>
 
 ## Tabs
-* **Daily** – simple tick boxes, split into **Morning** (skincare routine, supplements, water) and **Evening** (skincare routine, foot cream,
+* **Daily** – simple tick boxes, split into **Morning** (skincare routine, supplements, water), **Afternoon** (mid-afternoon checks) and **Evening** (skincare routine, foot cream,
   dental routine with its steps in order). A progress count (e.g. 4/6) sits at the top. Ticks are saved per day (Irish date), so they
-  stay in step across phones and **start fresh each morning**. Tap an item (or its circle) to tick it; ✎ edits it (name, morning/evening, note);
+  stay in step across phones and **start fresh each morning**. Tap an item (or its circle) to tick it; ✎ edits it (name, morning/afternoon/evening, note);
   **+ Add item** adds more; delete has an Undo.
 * **Weekly** – grooming jobs: Beard trim (every 7 days), Saturday bath (weekly, on Saturdays), Kiehl's face mask (every 21 days).
   Tap **✓ Done** to log today's date; the next due date is worked out (Undo for a few seconds). Flags: **Overdue** / **Due now** (never logged)
@@ -30,7 +30,7 @@ Dates are dd/mm/yyyy. "Today" is always the Dublin date, whatever time zone the 
 ## Data (Supabase project `rwbiizjwvyssdyxjuqan`, same as Chores)
 | Table | What |
 |---|---|
-| `personal_care_daily_items` | daily items: period (morning/evening), title, note, sort order |
+| `personal_care_daily_items` | daily items: period (morning/afternoon/evening), title, note, sort order |
 | `personal_care_daily_logs` | one row per tick: primary key `(owner_id, item_id, log_date)` – untick deletes it |
 | `personal_care_grooming_jobs` | weekly/grooming jobs: interval_days, optional weekday (0 Sun – 6 Sat), last_done, note |
 | `personal_care_verruca_state` | the verruca stage and next steps (one row per user) |
